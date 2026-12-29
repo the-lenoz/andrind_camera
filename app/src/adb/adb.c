@@ -554,16 +554,24 @@ sc_adb_device_check_state(struct sc_adb_device *device,
                           struct sc_adb_device *devices, size_t count) {
     const char *state = device->state;
 
+#ifdef CAMERA_ONLY
+    (void) devices;
+    (void) count;
+#endif
     if (!strcmp("device", state)) {
         return true;
     }
 
     if (!strcmp("unauthorized", state)) {
+#ifdef CAMERA_ONLY
+        LOGE("Unlock your phone and allow USB debugging for this computer, then retry.");
+#else
         LOGE("Device is unauthorized:");
         sc_adb_devices_log(SC_LOG_LEVEL_ERROR, devices, count);
         LOGE("A popup should open on the device to request authorization.");
         LOGE("Check the FAQ: "
              "<https://github.com/Genymobile/scrcpy/blob/master/FAQ.md>");
+#endif
     } else {
         LOGE("Device could not be connected (state=%s)", state);
     }
@@ -583,7 +591,11 @@ sc_adb_select_device(struct sc_intr *intr,
     }
 
     if (vec.size == 0) {
+#ifdef CAMERA_ONLY
+        LOGE("No phone detected. Connect it, enable USB debugging and check adb devices.");
+#else
         LOGE("Could not find any ADB device");
+#endif
         return false;
     }
 
@@ -640,8 +652,12 @@ sc_adb_select_device(struct sc_intr *intr,
                 break;
         }
         sc_adb_devices_log(SC_LOG_LEVEL_ERROR, vec.data, vec.size);
+#ifdef CAMERA_ONLY
+        LOGE("Choose a phone with --serial=SERIAL from the list above.");
+#else
         LOGE("Select a device via -s (--serial), -d (--select-usb) or -e "
              "(--select-tcpip)");
+#endif
         sc_adb_devices_destroy(&vec);
         return false;
     }

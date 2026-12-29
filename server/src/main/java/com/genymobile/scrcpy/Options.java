@@ -10,6 +10,7 @@ import com.genymobile.scrcpy.model.Size;
 import com.genymobile.scrcpy.util.Ln;
 import com.genymobile.scrcpy.video.CameraAspectRatio;
 import com.genymobile.scrcpy.video.CameraFacing;
+import com.genymobile.scrcpy.video.CameraSettings;
 import com.genymobile.scrcpy.video.VideoCodec;
 import com.genymobile.scrcpy.video.VideoSource;
 import com.genymobile.scrcpy.wrappers.WindowManager;
@@ -41,6 +42,8 @@ public class Options {
     private Rect crop;
     private boolean control = true;
     private int displayId;
+    private String cameraPayload;
+    private CameraSettings cameraSettings;
     private String cameraId;
     private Size cameraSize;
     private CameraFacing cameraFacing;
@@ -163,6 +166,24 @@ public class Options {
 
     public int getDisplayId() {
         return displayId;
+    }
+
+    public String getCameraPayload() {
+        return cameraPayload;
+    }
+
+    public CameraSettings getCameraSettings() {
+        return cameraSettings;
+    }
+
+    public void configureCamera(CameraSettings settings) {
+        cameraSettings = settings;
+        cameraId = settings.id;
+        cameraSize = settings.size;
+        cameraFps = settings.fps.getUpper();
+        cameraHighSpeed = settings.highSpeed;
+        captureOrientation = settings.orientation;
+        videoEncoder = settings.encoder;
     }
 
     public String getCameraId() {
@@ -492,6 +513,9 @@ public class Options {
                     break;
                 case "list_apps":
                     options.listApps = Boolean.parseBoolean(value);
+                    break;
+                case "cam":
+                    options.cameraPayload = value;
                     break;
                 case "camera_id":
                     if (!value.isEmpty()) {

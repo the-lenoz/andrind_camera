@@ -8,17 +8,27 @@
 
 #include "tick.h"
 
-/* Forward declarations */
+#ifdef CAMERA_ONLY
+# include <pthread.h>
+#else
 typedef struct SDL_Thread SDL_Thread;
 typedef struct SDL_Mutex SDL_Mutex;
 typedef struct SDL_Condition SDL_Condition;
+#endif
 
 typedef int sc_thread_fn(void *);
 typedef unsigned sc_thread_id;
 typedef atomic_uint sc_atomic_thread_id;
 
 typedef struct sc_thread {
+#ifdef CAMERA_ONLY
+    pthread_t thread;
+    sc_thread_fn *fn;
+    void *data;
+    int status;
+#else
     SDL_Thread *thread;
+#endif
 } sc_thread;
 
 enum sc_thread_priority {
@@ -29,14 +39,22 @@ enum sc_thread_priority {
 };
 
 typedef struct sc_mutex {
+#ifdef CAMERA_ONLY
+    pthread_mutex_t mutex;
+#else
     SDL_Mutex *mutex;
+#endif
 #ifndef NDEBUG
     sc_atomic_thread_id locker;
 #endif
 } sc_mutex;
 
 typedef struct sc_cond {
+#ifdef CAMERA_ONLY
+    pthread_cond_t cond;
+#else
     SDL_Condition *cond;
+#endif
 } sc_cond;
 
 bool

@@ -19,6 +19,9 @@ struct sc_server_info {
 };
 
 struct sc_server_params {
+#ifdef CAMERA_ONLY
+    const char *camera_settings;
+#endif
     uint32_t scid;
     const char *req_serial;
     enum sc_log_level log_level;
@@ -88,6 +91,10 @@ struct sc_server {
     char *device_socket_name;
 
     sc_thread thread;
+#ifdef CAMERA_ONLY
+    sc_pipe console;
+    sc_thread console_thread;
+#endif
     struct sc_server_info info; // initialized once connected
 
     sc_mutex mutex;
@@ -106,6 +113,9 @@ struct sc_server {
 };
 
 struct sc_server_callbacks {
+#ifdef CAMERA_ONLY
+    void (*on_line)(const char *line, void *userdata);
+#endif
     /**
      * Called when the server failed to connect
      *

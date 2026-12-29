@@ -1,6 +1,7 @@
 package com.genymobile.scrcpy.video;
 
 import com.genymobile.scrcpy.AndroidVersions;
+import com.genymobile.scrcpy.CamServer;
 import com.genymobile.scrcpy.Options;
 import com.genymobile.scrcpy.model.ConfigurationException;
 import com.genymobile.scrcpy.model.Orientation;
@@ -56,6 +57,7 @@ public class CameraCapture extends SurfaceCapture {
 
     private static final float ZOOM_FACTOR = 1 + 1 / 16f;
 
+    private final CameraSettings settings;
     private final String explicitCameraId;
     private final CameraFacing cameraFacing;
     private final Size explicitSize;
@@ -91,6 +93,7 @@ public class CameraCapture extends SurfaceCapture {
     private CameraCaptureSession currentSession;
 
     public CameraCapture(Options options) {
+        this.settings = options.getCameraSettings();
         this.explicitCameraId = options.getCameraId();
         this.cameraFacing = options.getCameraFacing();
         this.explicitSize = options.getCameraSize();
@@ -170,7 +173,7 @@ public class CameraCapture extends SurfaceCapture {
         }
     }
 
-    private static String selectCamera(String explicitCameraId, CameraFacing cameraFacing) throws CameraAccessException, ConfigurationException {
+    static String selectCamera(String explicitCameraId, CameraFacing cameraFacing) throws CameraAccessException, ConfigurationException {
         CameraManager cameraManager = ServiceManager.getCameraManager();
 
         String[] cameraIds = cameraManager.getCameraIdList();
@@ -300,6 +303,9 @@ public class CameraCapture extends SurfaceCapture {
 
         Surface captureSurface = surface;
         OutputConfiguration outputConfig = new OutputConfiguration(captureSurface);
+        if (settings != null && settings.lens != null) {
+            outputConfig.setPhysicalCameraId(settings.lens);
+        }
         List<OutputConfiguration> outputs = Collections.singletonList(outputConfig);
         int sessionType = highSpeed ? SessionConfiguration.SESSION_HIGH_SPEED : SessionConfiguration.SESSION_REGULAR;
         SessionConfiguration sessionConfig = new SessionConfiguration(sessionType, outputs, cameraExecutor, new CameraCaptureSession.StateCallback() {
@@ -323,7 +329,9 @@ public class CameraCapture extends SurfaceCapture {
                     requestBuilder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
                     requestBuilder.addTarget(captureSurface);
 
-                    if (fps > 0) {
+                    if (settings != null) {
+                        settings.apply(requestBuilder);
+                    } else if (fps > 0) {
                         requestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(fps, fps));
                     }
                     if (initialTorch) {
@@ -339,8 +347,12 @@ public class CameraCapture extends SurfaceCapture {
                     CaptureRequest request = requestBuilder.build();
                     setRepeatingRequest(session, request);
                     currentSession = session;
-                } catch (CameraAccessException e) {
-                    Ln.e("Camera error", e);
+                } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+                    if (settings != null) {
+                        CamServer.reportError(e);
+                    } else {
+                        Ln.e("Camera error", e);
+                    }
                     disconnected.set(true);
                     getCaptureControl().reset(CaptureControl.RESET_REASON_TERMINATED);
                 }
@@ -348,7 +360,11 @@ public class CameraCapture extends SurfaceCapture {
 
             @Override
             public void onConfigureFailed(CameraCaptureSession session) {
-                Ln.e("Camera configuration error");
+                if (settings != null) {
+                    Ln.cameraMessage("CAM_ERROR Camera rejected this mode. Check cam info and try a smaller --size or lower --fps.");
+                } else {
+                    Ln.e("Camera configuration error");
+                }
                 disconnected.set(true);
                 getCaptureControl().reset(CaptureControl.RESET_REASON_TERMINATED);
             }
@@ -452,12 +468,17 @@ public class CameraCapture extends SurfaceCapture {
                         break;
                 }
 
-                Ln.e("Camera error: " + error);
+                if (settings == null) {
+                    Ln.e("Camera error: " + error);
+                }
                 disconnected.set(true);
                 getCaptureControl().reset(CaptureControl.RESET_REASON_TERMINATED);
-                if (future.completeExceptionally(new CameraAccessException(cameraAccessExceptionErrorCode))) {
+                CameraAccessException exception = new CameraAccessException(cameraAccessExceptionErrorCode);
+                if (future.completeExceptionally(exception)) {
                     // The camera device was not returned to the caller, close it here
                     camera.close();
+                } else if (settings != null) {
+                    CamServer.reportError(exception);
                 }
             }
         }, cameraHandler);
@@ -471,7 +492,12 @@ public class CameraCapture extends SurfaceCapture {
 
     @TargetApi(AndroidVersions.API_31_ANDROID_12)
     private void setRepeatingRequest(CameraCaptureSession session, CaptureRequest request) throws CameraAccessException {
-        CameraCaptureSession.CaptureCallback callback = new CameraCaptureSession.CaptureCallback() {
+        CameraCaptureSession.CaptureCallback callback = settings != null
+                ? settings.callback(requestBuilder, cameraHandler, () -> {
+                    disconnected.set(true);
+                    getCaptureControl().reset(CaptureControl.RESET_REASON_TERMINATED);
+                })
+                : new CameraCaptureSession.CaptureCallback() {
             @Override
             public void onCaptureStarted(CameraCaptureSession session, CaptureRequest request, long timestamp, long frameNumber) {
                 // Called for each frame captured, do nothing
@@ -519,7 +545,7 @@ public class CameraCapture extends SurfaceCapture {
                     requestBuilder.set(CaptureRequest.FLASH_MODE, enabled ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
                     CaptureRequest request = requestBuilder.build();
                     setRepeatingRequest(currentSession, request);
-                } catch (CameraAccessException e) {
+                } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
                     Ln.e("Camera error", e);
                 }
             }
@@ -547,7 +573,7 @@ public class CameraCapture extends SurfaceCapture {
                     requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
                     CaptureRequest request = requestBuilder.build();
                     setRepeatingRequest(currentSession, request);
-                } catch (CameraAccessException e) {
+                } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
                     Ln.e("Camera error", e);
                 }
             }

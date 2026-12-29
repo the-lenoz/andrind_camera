@@ -2,6 +2,7 @@ package com.genymobile.scrcpy.video;
 
 import com.genymobile.scrcpy.AndroidVersions;
 import com.genymobile.scrcpy.AsyncProcessor;
+import com.genymobile.scrcpy.CamServer;
 import com.genymobile.scrcpy.Options;
 import com.genymobile.scrcpy.device.Streamer;
 import com.genymobile.scrcpy.model.Codec;
@@ -36,6 +37,7 @@ public class SurfaceEncoder implements AsyncProcessor {
     private static final int[] MAX_SIZE_FALLBACK = {2560, 1920, 1600, 1280, 1024, 800};
     private static final int MAX_CONSECUTIVE_ERRORS = 3;
 
+    private final CameraSettings cameraSettings;
     private final SurfaceCapture capture;
     private final Streamer streamer;
     private final String encoderName;
@@ -61,6 +63,7 @@ public class SurfaceEncoder implements AsyncProcessor {
         this.capture = capture;
         this.captureControl = capture.getCaptureControl();
         this.streamer = streamer;
+        this.cameraSettings = options.getCameraSettings();
         this.videoBitRate = options.getVideoBitRate();
         this.maxSize = options.getMaxSize();
         this.maxFps = options.getMaxFps();
@@ -76,6 +79,10 @@ public class SurfaceEncoder implements AsyncProcessor {
         MediaCodec mediaCodec = createMediaCodec(codec, encoderName);
         MediaFormat format = createFormat(codec.getMimeType(), videoBitRate, maxFps, codecOptions);
 
+        if (cameraSettings != null) {
+            format.setInteger(MediaFormat.KEY_FRAME_RATE, cameraSettings.fps.getUpper());
+            format.removeKey(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER);
+        }
         MediaCodecInfo.VideoCapabilities caps;
         int alignment;
         if (ignoreVideoEncoderConstraints) {
@@ -120,6 +127,9 @@ public class SurfaceEncoder implements AsyncProcessor {
 
                 capture.prepare();
                 Size size = capture.getSize();
+                if (cameraSettings != null && !cameraSettings.outputSize.equals(size)) {
+                    throw new IOException("Encoder changed requested size to " + size);
+                }
 
                 format.setInteger(MediaFormat.KEY_WIDTH, size.getWidth());
                 format.setInteger(MediaFormat.KEY_HEIGHT, size.getHeight());
@@ -159,6 +169,9 @@ public class SurfaceEncoder implements AsyncProcessor {
                 } catch (IllegalStateException | IllegalArgumentException | IOException e) {
                     if (IO.isBrokenPipe(e) || IO.isEAgain(e)) {
                         // Do not retry on broken pipe (expected on close) or on send timeout (EAGAIN)
+                        throw e;
+                    }
+                    if (cameraSettings != null) {
                         throw e;
                     }
                     Ln.e("Capture/encoding error: " + e.getClass().getName() + ": " + e.getMessage());
@@ -362,10 +375,16 @@ public class SurfaceEncoder implements AsyncProcessor {
 
             try {
                 streamCapture();
-            } catch (ConfigurationException e) {
-                // Do not print stack trace, a user-friendly error-message has already been logged
-            } catch (IOException e) {
-                if (IO.isEAgain(e)) {
+            } catch (ConfigurationException | IOException | RuntimeException e) {
+                if (cameraSettings != null) {
+                    if (!IO.isBrokenPipe(e)) {
+                        CamServer.reportError(e);
+                    }
+                } else if (e instanceof RuntimeException) {
+                    throw (RuntimeException) e;
+                } else if (e instanceof ConfigurationException) {
+                    // A user-friendly error message has already been logged.
+                } else if (IO.isEAgain(e)) {
                     Ln.e("Video socket send timeout");
                 } else if (!IO.isBrokenPipe(e)) {
                     // Broken pipe is expected on close, because the socket is closed by the client

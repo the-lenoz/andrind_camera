@@ -112,6 +112,11 @@ public final class Ln {
         CONSOLE_OUT.print(PREFIX + message + '\n');
     }
 
+    public static void cameraMessage(String message) {
+        CONSOLE_OUT.println(message);
+        CONSOLE_OUT.flush();
+    }
+
     static class NullOutputStream extends OutputStream {
         @Override
         public void write(byte[] b) {

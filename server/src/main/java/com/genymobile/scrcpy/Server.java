@@ -193,7 +193,7 @@ public final class Server {
         }
     }
 
-    private static void prepareMainLooper() {
+    static void prepareMainLooper() {
         // Like Looper.prepareMainLooper(), but with quitAllowed set to true
         Looper.prepare();
         synchronized (Looper.class) {
@@ -276,7 +276,7 @@ public final class Server {
     }
 
     @SuppressWarnings("deprecation")
-    private static void dropRootPrivileges() {
+    static void dropRootPrivileges() {
         try {
             if (Os.getuid() == 0) {
                 // Copy-paste does not work with root user

@@ -1,0 +1,42 @@
+name: cam
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config libavcodec-dev libavutil-dev libswscale-dev libjson-c-dev
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;37.0.0"
+
+      - name: Build cam and its Android server
+        run: |
+          meson setup build-cam -Dcamera_only=true --buildtype=release
+          meson compile -C build-cam
+
+      - name: Test without a phone
+        run: meson test -C build-cam --print-errorlogs
+
+      - name: Check installation
+        run: |
+          meson install -C build-cam --no-rebuild --destdir "$RUNNER_TEMP/stage"
+          test -s "$RUNNER_TEMP/stage/usr/local/share/cam/cam-server"
+          "$RUNNER_TEMP/stage/usr/local/bin/cam" --version

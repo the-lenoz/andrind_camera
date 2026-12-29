@@ -10,9 +10,21 @@ project('scrcpy', 'c',
 add_project_arguments('-Wmissing-prototypes', language: 'c')
 
 if get_option('compile_app')
-    subdir('app')
+    if get_option('camera_only')
+        add_project_arguments('-D_GNU_SOURCE', language: 'c')
+        subdir('app/camera')
+    else
+        subdir('app')
+    endif
 endif
 
 if get_option('compile_server')
-    subdir('server')
+    if get_option('camera_only')
+        custom_target('cam-server', output: 'cam-server', build_by_default: true,
+                      build_always_stale: true, install: true, install_dir: 'share/cam',
+                      command: [find_program('server/scripts/build-camera.sh'),
+                                meson.current_source_dir(), '@OUTPUT@', meson.project_version()])
+    else
+        subdir('server')
+    endif
 endif

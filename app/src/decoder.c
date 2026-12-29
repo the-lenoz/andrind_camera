@@ -229,6 +229,7 @@ sc_decoder_process_packet(struct sc_decoder *decoder, const AVPacket *packet) {
                 uint32_t sw = decoder->session.video.width;
                 uint32_t sh = decoder->session.video.height;
                 if (frame_size.width != sw || frame_size.height != sh) {
+#ifndef CAMERA_ONLY
                     LOGW("Unexpected video size: %" PRIu32 "x%" PRIu32
                          " (expected %" PRIu32 "x%" PRIu32 ")",
                          frame_size.width, frame_size.height, sw, sh);
@@ -236,6 +237,7 @@ sc_decoder_process_packet(struct sc_decoder *decoder, const AVPacket *packet) {
                     LOGW("The encoder did not respect the requested size, "
                          "please retry with a lower resolution "
                          "(-m/--max-size)");
+#endif
                 }
             }
 
@@ -337,9 +339,11 @@ run_decoder(void *data) {
 
     sc_mutex_unlock(&decoder->mutex);
 
+#ifndef CAMERA_ONLY
     if (!success) {
         LOGE("Decoding (%s) failed", decoder->name);
     }
+#endif
 
     LOGD("Decoder (%s) thread ended", decoder->name);
 

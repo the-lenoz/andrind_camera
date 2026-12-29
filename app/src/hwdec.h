@@ -8,7 +8,11 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/buffer.h>
 #include <libavutil/hwcontext.h>
-#include <SDL3/SDL.h>
+#ifdef CAMERA_ONLY
+typedef struct SDL_Renderer SDL_Renderer;
+#else
+# include <SDL3/SDL.h>
+#endif
 
 struct sc_hwdec {
     const char *name; // must be statically allocated (e.g. a string literal)

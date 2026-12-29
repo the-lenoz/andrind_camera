@@ -57,7 +57,15 @@ public final class DesktopConnection implements Closeable {
 
     public static DesktopConnection open(int scid, boolean tunnelForward, boolean video, boolean audio, boolean control, boolean sendDummyByte)
             throws IOException {
-        String socketName = getSocketName(scid);
+        return open(getSocketName(scid), tunnelForward, video, audio, control, sendDummyByte);
+    }
+
+    public static DesktopConnection openCamera(int scid, boolean tunnelForward, boolean sendDummyByte) throws IOException {
+        return open(String.format("cam_%08x", scid), tunnelForward, true, false, false, sendDummyByte);
+    }
+
+    private static DesktopConnection open(String socketName, boolean tunnelForward, boolean video, boolean audio, boolean control,
+            boolean sendDummyByte) throws IOException {
 
         LocalSocket videoSocket = null;
         LocalSocket audioSocket = null;

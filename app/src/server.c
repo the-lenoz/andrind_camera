@@ -15,20 +15,41 @@
 #include "util/process.h"
 #include "util/str.h"
 
+#define SC_ADB_PORT_DEFAULT 5555
+
+#ifdef CAMERA_ONLY
+#include <unistd.h>
+#include <stdio.h>
+#define SC_SERVER_FILENAME "cam-server"
+#define SC_SERVER_PATH_DEFAULT PREFIX "/share/cam/" SC_SERVER_FILENAME
+#define SC_DEVICE_SERVER_PATH "/data/local/tmp/cam-server.jar"
+#define SC_SOCKET_NAME_PREFIX "cam_"
+#else
 #define SC_SERVER_FILENAME "scrcpy-server"
 
 #define SC_SERVER_PATH_DEFAULT PREFIX "/share/scrcpy/" SC_SERVER_FILENAME
 #define SC_DEVICE_SERVER_PATH "/data/local/tmp/scrcpy-server.jar"
 
-#define SC_ADB_PORT_DEFAULT 5555
 #define SC_SOCKET_NAME_PREFIX "scrcpy_"
+#endif
 
 static char *
 get_server_path(void) {
+#ifdef CAMERA_ONLY
+    char *server_path = sc_get_env("CAM_SERVER_PATH");
+    if (!server_path && !sc_file_is_regular(SC_SERVER_PATH_DEFAULT)) {
+        char *local = sc_file_get_local_path("../../cam-server");
+        if (local && sc_file_is_regular(local)) {
+            return local;
+        }
+        free(local);
+    }
+#else
     char *server_path = sc_get_env("SCRCPY_SERVER_PATH");
+#endif
     if (server_path) {
         // if the envvar is set, use it
-        LOGD("Using SCRCPY_SERVER_PATH: %s", server_path);
+        LOGD("Using server: %s", server_path);
         return server_path;
     }
 
@@ -249,7 +270,11 @@ execute_server(struct sc_server *server,
 #endif
 
     cmd[count++] = "/"; // unused
+#ifdef CAMERA_ONLY
+    cmd[count++] = "com.genymobile.scrcpy.CamServer";
+#else
     cmd[count++] = "com.genymobile.scrcpy.Server";
+#endif
     cmd[count++] = SCRCPY_VERSION;
 
     unsigned dyn_idx = count; // from there, the strings are allocated
@@ -266,6 +291,9 @@ execute_server(struct sc_server *server,
         } \
     } while(0)
 
+#ifdef CAMERA_ONLY
+    ADD_PARAM("cam=%s", params->camera_settings);
+#endif
     ADD_PARAM("scid=%08x", params->scid);
     ADD_PARAM("log_level=%s", log_level_to_server_string(params->log_level));
 
@@ -447,6 +475,7 @@ execute_server(struct sc_server *server,
     if (params->keep_active) {
         ADD_PARAM("keep_active=true");
     }
+#ifndef CAMERA_ONLY
     if (params->list & SC_OPTION_LIST_ENCODERS) {
         ADD_PARAM("list_encoders=true");
     }
@@ -462,6 +491,7 @@ execute_server(struct sc_server *server,
     if (params->list & SC_OPTION_LIST_APPS) {
         ADD_PARAM("list_apps=true");
     }
+#endif
 
 #undef ADD_PARAM
 
@@ -483,7 +513,14 @@ execute_server(struct sc_server *server,
     // Then click on "Debug"
 #endif
     // Inherit both stdout and stderr (all server logs are printed to stdout)
+#ifdef CAMERA_ONLY
+    if (sc_process_execute_p(cmd, &pid, 0, NULL, &server->console, NULL)
+            != SC_PROCESS_SUCCESS) {
+        pid = SC_PROCESS_NONE;
+    }
+#else
     pid = sc_adb_execute(cmd, 0);
+#endif
 
 end:
     for (unsigned i = dyn_idx; i < count; ++i) {
@@ -968,6 +1005,26 @@ sc_server_kill_adb_if_requested(struct sc_server *server) {
     }
 }
 
+#ifdef CAMERA_ONLY
+static int
+read_console(void *data) {
+    struct sc_server *server = data;
+    FILE *stream = fdopen(server->console, "r");
+    if (!stream) {
+        sc_pipe_close(server->console);
+        return 1;
+    }
+    char *line = NULL;
+    size_t size = 0;
+    while (getline(&line, &size, stream) >= 0) {
+        server->cbs->on_line(line, server->cbs_userdata);
+    }
+    free(line);
+    fclose(stream);
+    return 0;
+}
+#endif
+
 static int
 run_server(void *data) {
     struct sc_server *server = data;
@@ -1071,13 +1128,24 @@ run_server(void *data) {
         if (pid == SC_PROCESS_NONE) {
             goto error_connection_failed;
         }
+#ifdef CAMERA_ONLY
+        if (!sc_intr_set_process(&server->intr, pid)) {
+            sc_process_terminate(pid);
+        }
+        read_console(server);
+        sc_intr_set_process(&server->intr, SC_PROCESS_NONE);
+#endif
         sc_exit_code exit_code = sc_process_wait(pid, true);
         if (exit_code) {
+#ifdef CAMERA_ONLY
+            LOGD("Camera server exited with status %" SC_PRIexitcode, exit_code);
+#else
             if (exit_code != SC_EXIT_CODE_NONE) {
                 LOGE("Server returned with value %" SC_PRIexitcode, exit_code);
             } else {
                 LOGE("Server exited unexpectedly");
             }
+#endif
             goto error_connection_failed;
         }
         // Wake up await_for_server()
@@ -1109,6 +1177,16 @@ run_server(void *data) {
         goto error_connection_failed;
     }
 
+#ifdef CAMERA_ONLY
+    if (!sc_thread_create(&server->console_thread, read_console, "cam-console", server)) {
+        sc_pipe_close(server->console);
+        sc_process_terminate(pid);
+        sc_process_wait(pid, true);
+        sc_adb_tunnel_close(&server->tunnel, &server->intr, serial,
+                            server->device_socket_name);
+        goto error_connection_failed;
+    }
+#endif
     static const struct sc_process_listener listener = {
         .on_terminated = sc_server_on_terminated,
     };
@@ -1116,6 +1194,9 @@ run_server(void *data) {
     ok = sc_process_observer_init(&observer, pid, &listener, server);
     if (!ok) {
         sc_process_terminate(pid);
+#ifdef CAMERA_ONLY
+        sc_thread_join(&server->console_thread, NULL);
+#endif
         sc_process_wait(pid, true); // ignore exit code
         sc_adb_tunnel_close(&server->tunnel, &server->intr, serial,
                             server->device_socket_name);
@@ -1126,8 +1207,11 @@ run_server(void *data) {
     // The tunnel is always closed by server_connect_to()
     if (!ok) {
         sc_process_terminate(pid);
-        sc_process_wait(pid, true); // ignore exit code
+#ifdef CAMERA_ONLY
+        sc_thread_join(&server->console_thread, NULL);
+#endif
         sc_process_observer_join(&observer);
+        sc_process_close(pid);
         sc_process_observer_destroy(&observer);
         goto error_connection_failed;
     }
@@ -1171,7 +1255,11 @@ run_server(void *data) {
         // The process may have terminated since the check, but it is not
         // reaped (closed) yet, so its PID is still valid, and it is ok to call
         // sc_process_terminate() even in that case.
+#ifdef CAMERA_ONLY
+        LOGD("Stopping unresponsive camera server");
+#else
         LOGW("Killing the server...");
+#endif
         sc_process_terminate(pid);
     }
 
@@ -1179,6 +1267,9 @@ run_server(void *data) {
     sc_process_observer_destroy(&observer);
 
     sc_process_close(pid);
+#ifdef CAMERA_ONLY
+    sc_thread_join(&server->console_thread, NULL);
+#endif
 
     sc_server_kill_adb_if_requested(server);
 

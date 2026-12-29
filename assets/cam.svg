@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="236" viewBox="0 0 1120 236" role="img" aria-labelledby="title">
+  <title id="title">cam sends video from an Android phone over ADB to a Linux webcam</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#214861"/>
+      <stop offset="1" stop-color="#ffac74"/>
+    </linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#304040"/>
+    </pattern>
+    <g id="scene">
+      <rect width="192" height="108" fill="url(#sky)"/>
+      <circle cx="131" cy="45" r="19" fill="#ffdb9a"/>
+      <path d="M0 49 17 42 46 63 80 38 116 64 148 58 165 44 192 61V108H0Z" fill="#466576"/>
+      <path d="M0 74 28 54 68 75 110 64 141 73 192 52V108H0Z" fill="#284c55"/>
+      <path d="M0 64 49 74 79 87 130 82 192 74V108H0Z" fill="#192d38"/>
+      <path d="M0 96 48 89 89 98 131 90 192 98V108H0Z" fill="#101e26"/>
+    </g>
+    <clipPath id="screen"><rect width="192" height="108" rx="9"/></clipPath>
+  </defs>
+  <rect width="1120" height="236" rx="18" fill="#101819"/>
+  <rect x="14" y="14" width="1092" height="208" rx="10" fill="url(#grid)"/>
+  <g stroke="#829599" fill="#162225" stroke-width="2">
+    <rect x="69" y="54" width="244" height="128" rx="21"/>
+    <rect x="827" y="40" width="222" height="140" rx="9"/>
+    <path d="M921 180v17h-19v5h72v-5h-19v-17"/>
+  </g>
+  <g transform="translate(95 64)" clip-path="url(#screen)">
+    <use xlink:href="#scene"/>
+    <path d="M12 24V12h12m144 0h12v12m0 60v12h-12M24 96H12V84" stroke="#fff" stroke-width="2" fill="none"/>
+    <circle cx="28" cy="25" r="4" fill="#ff735b"/>
+  </g>
+  <circle cx="82" cy="118" r="4" fill="#53696b"/>
+  <rect x="298" y="98" width="3" height="40" rx="1.5" fill="#87999c"/>
+  <g transform="translate(842 55)">
+    <use xlink:href="#scene"/>
+  </g>
+  <g stroke="#88efbc" stroke-width="2.5" fill="none">
+    <path d="M314 118h142m-8-7 8 7-8 7M663 118h163m-8-7 8 7-8 7"/>
+    <path d="M491 97V80h17m104 0h17v17m0 42v17h-17m-104 0h-17v-17"/>
+  </g>
+  <g font-family="DejaVu Sans Mono,monospace" text-anchor="middle">
+    <text x="385" y="102" font-size="17" fill="#b9cecc">ADB</text>
+    <text x="744" y="102" font-size="17" fill="#b9cecc">V4L2</text>
+    <text x="560" y="137" font-weight="bold" font-size="60" letter-spacing="-3" fill="#f3f8f6">cam</text>
+  </g>
+</svg>
